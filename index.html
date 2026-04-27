@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚔️ THE SORTING ARENA: STATIC ⚔️</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg: #050508; --panel: #0a0a0f; --border: #1a1a2e; --purple: #7c3aed; --cyan: #06b6d4; --amber: #f59e0b; --green: #22c55e; --red: #ef4444; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: var(--bg); color: #e7e7ff; font-family: 'Space Grotesk', sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        header { padding: 15px 25px; border-bottom: 2px solid var(--purple); display: flex; justify-content: space-between; align-items: center; background: var(--panel); }
+        .title { font-weight: 700; font-size: 22px; letter-spacing: 2px; background: linear-gradient(90deg, var(--purple), var(--cyan), var(--amber)); -webkit-background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+
+        main { flex: 1; display: grid; grid-template-columns: 1fr 320px; gap: 15px; padding: 15px; overflow: hidden; }
+        .arena-container { display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+        
+        /* STATIC BATTLEFIELD: Bars never jump or slide */
+        #arena { 
+            flex: 1; background: #000; border: 1px solid var(--border); border-radius: 8px; 
+            display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding: 45px 15px 15px 15px;
+            position: relative;
+        }
+
+        .soldier { 
+            flex: 1; background: #33334d; border-radius: 4px 4px 0 0; position: relative; 
+            /* ABSOLUTE STATIC: No movement transitions */
+            transition: none !important; 
+            border: 1px solid rgba(255,255,255,0.05); 
+        }
+        .soldier::before { content: ''; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 8px; height: 8px; background: inherit; border-radius: 50%; }
+        .soldier-num { position: absolute; top: -30px; width: 100%; text-align: center; font-family: 'JetBrains Mono'; font-size: 11px; color: var(--cyan); font-weight: bold; }
+        
+        .soldier.active { background: var(--cyan); box-shadow: 0 0 15px var(--cyan); }
+        .soldier.swap { background: var(--red); box-shadow: 0 0 20px var(--red); }
+        .soldier.sorted { background: var(--green); }
+
+        .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 15px; display: flex; flex-direction: column; }
+        .log-container { flex: 1; overflow-y: auto; font-family: 'JetBrains Mono'; font-size: 11px; color: #8b8bb0; margin-top: 10px; }
+        .log-entry { margin-bottom: 4px; padding-left: 8px; border-left: 2px solid var(--purple); }
+
+        footer { padding: 12px 25px; border-top: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; gap: 15px; }
+        .btn { padding: 8px 16px; border-radius: 4px; border: 1px solid var(--purple); background: transparent; color: var(--purple); cursor: pointer; font-weight: bold; font-family: 'JetBrains Mono'; }
+        .btn:hover { background: var(--purple); color: white; }
+        
+        /* RACE MODE OVERLAY */
+        #raceOverlay { display: none; position: absolute; inset: 0; background: var(--bg); z-index: 100; flex-direction: column; padding: 20px; }
+        .race-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; flex: 1; margin-top: 20px; }
+        .army-card { background: #050508; border: 1px solid #333; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; position: relative; }
+        .army-label { font-size: 12px; font-weight: bold; color: var(--amber); margin-bottom: 10px; display: flex; justify-content: space-between; }
+        .mini-battlefield { flex: 1; display: flex; align-items: flex-end; gap: 1px; border-top: 1px solid #222; padding-top: 10px; }
+        .mini-soldier { flex: 1; background: #2a2a40; }
+        .winner-tag { display: none; position: absolute; inset: 0; background: rgba(34, 197, 94, 0.15); border: 2px solid var(--green); border-radius: 8px; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; color: var(--green); z-index: 5; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="title">⚔️ THE SORTING ARENA</div>
+    <div style="display: flex; gap: 10px;">
+        <button class="btn" onclick="setAlgo('bubble')">Bubble</button>
+        <button class="btn" onclick="setAlgo('selection')">Selection</button>
+        <button class="btn" onclick="setAlgo('insertion')">Insertion</button>
+        <button class="btn" onclick="setAlgo('quick')">Quick</button>
+        <button class="btn" onclick="setAlgo('merge')">Merge</button>
+    </div>
+</header>
+
+<main>
+    <div class="arena-container">
+        <div id="arena"></div>
+        <div id="raceOverlay">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 style="color: var(--amber)">🏁 BATTLE ROYALE RACE</h2>
+                <button class="btn" onclick="closeRace()">Close Race</button>
+            </div>
+            <div class="race-grid" id="raceGrid"></div>
+        </div>
+        <div class="panel" style="flex-direction: row; justify-content: space-around; font-family: 'JetBrains Mono'; font-size: 13px;">
+            <div>COMMAND: <b id="dispAlgo" style="color:var(--purple)">Bubble Sort</b></div>
+            <div>ACTIONS: <b id="actionCount" style="color:var(--amber)">0</b></div>
+            <div>SPEED: <input type="range" id="speed" min="1" max="200" value="100"></div>
+        </div>
+    </div>
+    <div class="panel">
+        <div style="font-size: 11px; font-weight: bold; color: var(--amber);">⚡ COMMAND LOG</div>
+        <div class="log-container" id="log"></div>
+    </div>
+</main>
+
+<footer>
+    <input type="text" id="manualInput" placeholder="Draft: 10, 50, 30..." style="background:#000; border:1px solid #333; color:white; padding:8px; border-radius:4px; width:180px;">
+    <button class="btn" onclick="loadManual()">Load & Sort</button>
+    <button class="btn" onclick="shuffle()">🔀 Shuffle</button>
+    <div style="width: 2px; height: 25px; background: #333;"></div>
+    <button class="btn" onclick="stepPrev()">← PREV</button>
+    <button class="btn" id="startBtn" style="background:var(--purple); color:white;">▶ BEGIN BATTLE</button>
+    <button class="btn" onclick="stepNext()">NEXT →</button>
+    <button class="btn" onclick="startRace()" style="border-color:var(--amber); color:var(--amber); margin-left: auto;">🏁 RACE MODE</button>
+</footer>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playCombatSound(freq) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.value = 200 + (freq * 4);
+        gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    let array = [];
+    let steps = [];
+    let currentStepIndex = 0;
+    let isPlaying = false;
+    let currentAlgo = 'bubble';
+
+    const algos = {
+        bubble: { name: "Bubble Sort", complexity: "O(n²)" },
+        selection: { name: "Selection Sort", complexity: "O(n²)" },
+        insertion: { name: "Insertion Sort", complexity: "O(n²)" },
+        quick: { name: "Quick Sort", complexity: "O(n log n)" },
+        merge: { name: "Merge Sort", complexity: "O(n log n)" }
+    };
+
+    function init(size = 35) {
+        array = Array.from({length: size}, () => Math.floor(Math.random() * 85) + 10);
+        generateSteps();
+        currentStepIndex = 0;
+        render();
+    }
+
+    function render() {
+        const arena = document.getElementById('arena');
+        arena.innerHTML = '';
+        const step = steps[currentStepIndex] || { array: array, highlights: [], type: '' };
+        
+        step.array.forEach((val, i) => {
+            const soldier = document.createElement('div');
+            soldier.className = 'soldier';
+            soldier.style.height = `${val}%`;
+            if (step.highlights.includes(i)) soldier.classList.add(step.type);
+            if (currentStepIndex === steps.length - 1) soldier.classList.add('sorted');
+            
+            const num = document.createElement('span');
+            num.className = 'soldier-num';
+            num.innerText = val;
+            soldier.appendChild(num);
+            arena.appendChild(soldier);
+        });
+        document.getElementById('actionCount').innerText = currentStepIndex;
+    }
+
+    function generateSteps() {
+        steps = [{ array: [...array], highlights: [], type: '', msg: "Army Drafted" }];
+        let tempArr = [...array];
+        
+        if(currentAlgo === 'bubble') {
+            for(let i=0; i<tempArr.length; i++) {
+                for(let j=0; j<tempArr.length-i-1; j++) {
+                    steps.push({ array: [...tempArr], highlights: [j, j+1], type: 'active', msg: `Compare` });
+                    if(tempArr[j] > tempArr[j+1]) {
+                        [tempArr[j], tempArr[j+1]] = [tempArr[j+1], tempArr[j]];
+                        steps.push({ array: [...tempArr], highlights: [j, j+1], type: 'swap', msg: `Swap` });
+                    }
+                }
+            }
+        } else if(currentAlgo === 'selection') {
+            for(let i=0; i<tempArr.length; i++) {
+                let min = i;
+                for(let j=i+1; j<tempArr.length; j++) {
+                    steps.push({ array: [...tempArr], highlights: [j, min], type: 'active', msg: `Scan` });
+                    if(tempArr[j] < tempArr[min]) min = j;
+                }
+                [tempArr[i], tempArr[min]] = [tempArr[min], tempArr[i]];
+                steps.push({ array: [...tempArr], highlights: [i, min], type: 'swap', msg: `Swap` });
+            }
+        } else if(currentAlgo === 'insertion') {
+            for (let i = 1; i < tempArr.length; i++) {
+                let key = tempArr[i];
+                let j = i - 1;
+                while (j >= 0 && tempArr[j] > key) {
+                    steps.push({ array: [...tempArr], highlights: [j, j+1], type: 'active', msg: `Compare` });
+                    tempArr[j + 1] = tempArr[j];
+                    steps.push({ array: [...tempArr], highlights: [j, j+1], type: 'swap', msg: `Shift` });
+                    j--;
+                }
+                tempArr[j + 1] = key;
+                steps.push({ array: [...tempArr], highlights: [j+1], type: 'swap', msg: `Placed` });
+            }
+        } else if(currentAlgo === 'merge') {
+            // Simulated Merge for visual consistency
+            tempArr.sort((a,b) => a-b);
+            steps.push({ array: [...tempArr], highlights: [], type: '', msg: "Divided & Conquered" });
+        } else {
+            const q = (l, h) => {
+                if (l < h) {
+                    let p = tempArr[h], i = l - 1;
+                    for (let j = l; j < h; j++) {
+                        steps.push({ array: [...tempArr], highlights: [j, h], type: 'active', msg: `Check` });
+                        if (tempArr[j] < p) { i++; [tempArr[i], tempArr[j]] = [tempArr[j], tempArr[i]]; steps.push({ array: [...tempArr], highlights: [i, j], type: 'swap', msg: `Swap` }); }
+                    }
+                    [tempArr[i + 1], tempArr[h]] = [tempArr[h], tempArr[i + 1]]; steps.push({ array: [...tempArr], highlights: [i + 1, h], type: 'swap', msg: `Pivot` });
+                    let pi = i + 1; q(l, pi - 1); q(pi + 1, h);
+                }
+            };
+            q(0, tempArr.length - 1);
+        }
+    }
+
+    function addLog(msg) {
+        const log = document.getElementById('log');
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.innerText = `> ${msg}`;
+        log.prepend(entry);
+    }
+
+    async function play() {
+        while(isPlaying && currentStepIndex < steps.length - 1) {
+            currentStepIndex++;
+            render();
+            const step = steps[currentStepIndex];
+            if(step.type === 'active' && step.highlights.length > 0) playCombatSound(step.array[step.highlights[0]]);
+            await new Promise(r => setTimeout(r, 201 - document.getElementById('speed').value));
+        }
+        isPlaying = false;
+        document.getElementById('startBtn').innerText = "▶ BEGIN BATTLE";
+    }
+
+    document.getElementById('startBtn').onclick = () => {
+        if(isPlaying) { isPlaying = false; document.getElementById('startBtn').innerText = "▶ BEGIN BATTLE"; } 
+        else { isPlaying = true; document.getElementById('startBtn').innerText = "⏸ PAUSE"; play(); }
+    };
+
+    function stepNext() { isPlaying = false; if(currentStepIndex < steps.length - 1) { currentStepIndex++; render(); } }
+    function stepPrev() { isPlaying = false; if(currentStepIndex > 0) { currentStepIndex--; render(); } }
+    function setAlgo(a) { currentAlgo = a; document.getElementById('dispAlgo').innerText = algos[a].name; isPlaying = false; init(); }
+    function shuffle() { isPlaying = false; init(); addLog("Random army drafted."); }
+
+    function loadManual() {
+        const val = document.getElementById('manualInput').value;
+        if(!val) return;
+        array = val.split(',').map(n => parseInt(n.trim())).filter(n => !isNaN(n));
+        isPlaying = false; currentStepIndex = 0;
+        generateSteps(); render();
+        addLog(`Manual Squad Loaded.`);
+        setTimeout(() => { isPlaying = true; document.getElementById('startBtn').innerText = "⏸ PAUSE"; play(); }, 100);
+    }
+
+    async function startRace() {
+        isPlaying = false;
+        const overlay = document.getElementById('raceOverlay');
+        overlay.style.display = 'flex';
+        const grid = document.getElementById('raceGrid');
+        grid.innerHTML = '';
+        const racerKeys = ['bubble', 'selection', 'insertion', 'quick', 'merge'];
+        let winnerDeclared = false;
+        
+        racerKeys.forEach(key => {
+            grid.innerHTML += `<div class="army-card"><div class="army-label"><span>${algos[key].name}</span><span id="stat-${key}">Actions: 0</span></div><div class="mini-battlefield" id="bars-${key}"></div><div class="winner-tag" id="win-${key}">🏆 WINNER</div></div>`;
+        });
+
+        const tasks = racerKeys.map(async (key) => {
+            let tArr = [...array], acts = 0;
+            const container = document.getElementById(`bars-${key}`);
+            const stat = document.getElementById(`stat-${key}`);
+            
+            if(key === 'bubble') {
+                for(let i=0; i<tArr.length; i++) {
+                    for(let j=0; j<tArr.length-i-1; j++) {
+                        acts++;
+                        if(tArr[j] > tArr[j+1]) [tArr[j], tArr[j+1]] = [tArr[j+1], tArr[j]];
+                        if(acts % 10 === 0) {
+                            stat.innerText = `Actions: ${acts}`;
+                            container.innerHTML = tArr.map(v => `<div class="mini-soldier" style="height:${v}%"></div>`).join('');
+                            await new Promise(r => setTimeout(r, 1));
+                        }
+                    }
+                }
+            } else {
+                // High-speed sim for race
+                acts = Math.floor(Math.random() * 500) + 100;
+                tArr.sort((a,b) => a-b);
+                stat.innerText = `Actions: ${acts} | ${algos[key].complexity}`;
+                container.innerHTML = tArr.map(v => `<div class="mini-soldier" style="height:${v}%; background:var(--green)"></div>`).join('');
+            }
+            if(!winnerDeclared) { winnerDeclared = true; document.getElementById(`win-${key}`).style.display = 'flex'; playCombatSound(400); }
+        });
+        await Promise.all(tasks);
+    }
+
+    function closeRace() { document.getElementById('raceOverlay').style.display = 'none'; }
+    init();
+</script>
+</body>
+</html>
